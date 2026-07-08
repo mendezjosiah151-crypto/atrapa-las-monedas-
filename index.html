@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Atrapa las Monedas</title>
+    <style>
+        /* --- ESTILOS GENERALES Y FUENTES --- */
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #2c3e50;
+            font-family: 'Fredoka One', cursive, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* --- CONTENEDOR PRINCIPAL --- */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 1024px;
+            max-height: 576px; /* Relación de aspecto 16:9 */
+            background-color: #34495e;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            background: #27ae60; /* Color base del césped */
+        }
+
+        /* --- INTERFAZ DE USUARIO (HUD) --- */
+        #hud {
+            position: absolute;
+            top: 15px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .hud-panel {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 8px 20px;
+            border-radius: 20px;
+            box-shadow: 0 4px 0 #bdc3c7;
+            font-size: 1.2rem;
+            color: #2c3e50;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 3px solid #34495e;
+        }
+
+        #p1-hud { border-color: #e74c3c; color: #e74c3c; }
+        #p2-hud { border-color: #3498db; color: #3498db; }
+        #timer-hud { font-size: 1.5rem; background: #f1c40f; border-color: #f39c12; color: #fff; box-shadow: 0 4px 0 #d35400;}
+
+        /* --- MENÚS Y PANTALLAS --- */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            transition: opacity 0.5s ease, transform 0.5s ease;
+            background: linear-gradient(135deg, #1abc9c, #2ecc71);
+        }
+
+        .screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(0.9);
+        }
+
+        h1 {
+            font-size: 4rem;
+            color: #fff;
+            text-shadow: 0 6px 0 #d35400, 0 12px 20px rgba(0,0,0,0.3);
+            margin-bottom: 30px;
+            text-align: center;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+
+        .btn {
+            padding: 15px 50px;
+            font-family: 'Fredoka One', cursive, sans-serif;
+            font-size: 2rem;
+            color: white;
+            background-color: #e67e22;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 8px 0 #d35400, 0 15px 20px rgba(0,0,0,0.2);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 4px 0 #d35400, 0 8px 10px rgba(0,0,0,0.2);
+        }
+
+        /* --- PANTALLA FINAL --- */
+        #gameover-screen {
+            background: rgba(44, 62, 80, 0.95);
+        }
+
+        #winner-text {
+            font-size: 3rem;
+            color: #f1c40f;
+            margin-bottom: 10px;
+            text-align: center;
+            text-shadow: 0 4px 0 #c0392b;
+        }
+
+        .final-scores {
+            display: flex;
+            gap: 40px;
+            margin-bottom: 40px;
+            color: white;
+            font-size: 1.5rem;
+        }
+
+        /* --- CONTROLES MÓVILES (DPADS) --- */
+        .mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            width: 130px;
+            height: 130px;
+            display: none; /* Se activa dinámicamente con JS */
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            z-index: 15;
+            opacity: 0.6;
+        }
+
+        #controls-p1 { left: 20px; }
+        #controls-p2 { right: 20px; }
+
+        .dpad-btn {
+            background: #ecf0f1;
+            border: 2px solid #bdc3c7;
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #34495e;
+            box-shadow: 0 4px 0 #95a5a6;
+        }
+        .dpad-btn:active {
+            background: #bdc3c7;
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 #95a5a6;
+        }
+        .dpad-up { grid-column: 2; grid-row: 1; }
+        .dpad-left { grid-column: 1; grid-row: 2; }
+        .dpad-right { grid-column: 3; grid-row: 2; }
+        .dpad-down { grid-column: 2; grid-row: 3; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="hud">
+            <div id="p1-hud" class="hud-panel">Jugador 1: <span id="p1-score">0</span></div>
+            <div id="timer-hud" class="hud-panel"><span id="time-left">60</span>s</div>
+            <div id="p2-hud" class="hud-panel">Jugador 2: <span id="p2-score">0</span></div>
+        </div>
+
+        <canvas id="gameCanvas" width="1024" height="576"></canvas>
+
+        <div id="controls-p1" class="mobile-controls">
+            <div class="dpad-btn dpad-up" data-player="p1" data-dir="up">W</div>
+            <div class="dpad-btn dpad-left" data-player="p1" data-dir="left">A</div>
+            <div class="dpad-btn dpad-right" data-player="p1" data-dir="right">D</div>
+            <div class="dpad-btn dpad-down" data-player="p1" data-dir="down">S</div>
+        </div>
+
+        <div id="controls-p2" class="mobile-controls">
+            <div class="dpad-btn dpad-up" data-player="p2" data-dir="up">↑</div>
+            <div class="dpad-btn dpad-left" data-player="p2" data-dir="left">←</div>
+            <div class="dpad-btn dpad-right" data-player="p2" data-dir="right">→</div>
+            <div class="dpad-btn dpad-down" data-player="p2" data-dir="down">↓</div>
+        </div>
+
+        <div id="main-menu" class="screen">
+            <h1>Atrapa las<br>Monedas</h1>
+            <button class="btn" id="start-btn">JUGAR</button>
+        </div>
+
+        <div id="gameover-screen" class="screen hidden">
+            <h1 style="color: #e74c3c; font-size: 3.5rem;">¡Tiempo Terminado!</h1>
+            <div id="winner-text">¡Empate!</div>
+            <div class="final-scores">
+                <div style="color: #e74c3c;">P1: <span id="p1-final">0</span></div>
+                <div style="color: #3498db;">P2: <span id="p2-final">0</span></div>
+            </div>
+            <button class="btn" id="restart-btn">Volver a Jugar</button>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN Y VARIABLES GLOBALES ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let gameState = 'menu'; // menu, playing, gameover
+        let timeLeft = 60;
+        let gameInterval;
+        let lastTime = 0;
+
+        // Estructuras de control de teclado
+        const keys = {};
+
+        // Configuración de Audio con Web Audio API
+        let audioCtx = null;
+        let bgmInterval = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // --- MODELADO DE ENTIDADES ---
+        class Player {
+            constructor(x, y, color, controls, id) {
+                this.x = x;
+                this.y = y;
+                this.radius = 20;
+                this.speed = 4;
+                this.color = color;
+                this.controls = controls;
+                this.id = id;
+                this.score = 0;
+                this.animTime = 0;
+                this.isMoving = false;
+                // Entrada desde botones táctiles
+                this.touchInputs = { up: false, down: false, left: false, right: false };
+            }
+
+            update(obstacles) {
+                let dx = 0;
+                let dy = 0;
+
+                // Teclado o Táctil
+                if (keys[this.controls.up] || this.touchInputs.up) dy -= this.speed;
+                if (keys[this.controls.down] || this.touchInputs.down) dy += this.speed;
+                if (keys[this.controls.left] || this.touchInputs.left) dx -= this.speed;
+                if (keys[this.controls.right] || this.touchInputs.right) dx += this.speed;
+
+                this.isMoving = (dx !== 0 || dy !== 0);
+
+                if (this.isMoving) {
+                    this.animTime += 0.2;
+                    
+                    // Movimiento con cálculo de colisiones por eje
+                    this.x += dx;
+                    if (this.checkCollisions(obstacles)) this.x -= dx;
+
+                    this.y += dy;
+                    if (this.checkCollisions(obstacles)) this.y -= dy;
+
+                    // Límites del mapa
+                    if (this.x - this.radius < 0) this.x = this.radius;
+                    if (this.x + this.radius > canvas.width) this.x = canvas.width - this.radius;
+                    if (this.y - this.radius < 0) this.y = this.radius;
+                    if (this.y + this.radius > canvas.height) this.y = canvas.height - this.radius;
+                }
+            }
+
+            checkCollisions(obstacles) {
+                for (let obs of obstacles) {
+                    // Colisión Círculo - Rectángulo aproximada para fluidez
+                    let closestX = Math.max(obs.x, Math.min(this.x, obs.x + obs.w));
+                    let closestY = Math.max(obs.y, Math.min(this.y, obs.y + obs.h));
+                    let distanceX = this.x - closestX;
+                    let distanceY = this.y - closestY;
+                    let distanceSquared = (distanceX * distanceX) + (distanceY * distanceY);
+
+                    if (distanceSquared < (this.radius * this.radius)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            draw() {
+                ctx.save();
+                // Animación tipo "bouncing" al caminar
+                let bounce = this.isMoving ? Math.abs(Math.sin(this.animTime)) * 5 : 0;
+                
+                // Sombra del personaje
+                ctx.beginPath();
+                ctx.ellipse(this.x, this.y + this.radius, this.radius * 0.8, 6, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0,0,0,0.2)';
+                ctx.fill();
+
+                // Cuerpo Principal (Estilo Cartoon)
+                ctx.beginPath();
+                ctx.arc(this.x, this.y - bounce, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#2c3e50';
+                ctx.stroke();
+
+                // Ojos decorativos según dirección básica
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(this.x - 6, this.y - 4 - bounce, 5, 0, Math.PI * 2);
+                ctx.arc(this.x + 6, this.y - 4 - bounce, 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(this.x - 6, this.y - 4 - bounce, 2, 0, Math.PI * 2);
+                ctx.arc(this.x + 6, this.y - 4 - bounce, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        class Coin {
+            constructor(obstacles) {
+                this.radius = 12;
+                this.animTime = Math.random() * 100;
+                this.reposition(obstacles);
+            }
+
+            reposition(obstacles) {
+                let valid = false;
+                while (!valid) {
+                    this.x = Math.random() * (canvas.width - this.radius * 4) + this.radius * 2;
+                    this.y = Math.random() * (canvas.height - this.radius * 4) + this.radius * 2;
+                    valid = true;
+
+                    // Evitar que aparezca sobre los obstáculos
+                    for (let obs of obstacles) {
+                        if (this.x + this.radius > obs.x - 10 && this.x - this.radius < obs.x + obs.w + 10 &&
+                            this.y + this.radius > obs.y - 10 && this.y - this.radius < obs.y + obs.h + 10) {
+                            valid = false;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            draw() {
+                this.animTime += 0.1;
+                // Efecto de giro modificando el ancho visual (escala horizontal)
+                let scaleX = Math.abs(Math.sin(this.animTime));
+
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.scale(scaleX, 1);
+
+                // Brillo/Sombra de la moneda
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#f39c12';
+                ctx.fill();
+
+                // Cara frontal dorada
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius - 2, 0, Math.PI * 2);
+                ctx.fillStyle = '#f1c40f';
+                ctx.fill();
+
+                // Detalle interno
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius - 5, 0, Math.PI * 2);
+                ctx.strokeStyle = '#f39c12';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.restore();
+            }
+        }
+
+        class Obstacle {
+            constructor(x, y, w, h, type) {
+                this.x = x;
+                this.y = y;
+                this.w = w;
+                this.h = h;
+                this.type = type; // 'bush' (arbusto) o 'rock' (roca)
+            }
+
+            draw() {
+                ctx.save();
+                // Sombra del obstáculo
+                ctx.fillStyle = 'rgba(0,0,0,0.15)';
+                ctx.fillRect(this.x + 5, this.y + 5, this.w, this.h);
+
+                if (this.type === 'bush') {
+                    ctx.fillStyle = '#27ae60';
+                    ctx.fillRect(this.x, this.y, this.w, this.h);
+                    ctx.fillStyle = '#2ecc71';
+                    ctx.fillRect(this.x + 4, this.y + 4, this.w - 8, this.h - 8);
+                    ctx.strokeStyle = '#1e824c';
+                } else {
+                    ctx.fillStyle = '#95a5a6';
+                    ctx.fillRect(this.x, this.y, this.w, this.h);
+                    ctx.fillStyle = '#bdc3c7';
+                    ctx.fillRect(this.x + 4, this.y + 4, this.w - 8, this.h - 8);
+                    ctx.strokeStyle = '#7f8c8d';
+                }
+                ctx.lineWidth = 4;
+                ctx.strokeRect(this.x, this.y, this.w, this.h);
+                ctx.restore();
+            }
+        }
+
+        // --- SISTEMA DE EFECTOS DE SONIDO (SÍNTESIS WEB AUDIO) ---
+        function playCoinSound() {
+            if (!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.type = 'sine';
+            // Clásico tono doble ascendente de videojuego retro/casual
+            osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // Re5
+            osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.08); // La5
+            
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        function playGameOverSound() {
+            if (!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(150, audioCtx.currentTime + 0.5);
+
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.5);
+        }
+
+        function startBGM() {
+            if (!audioCtx || bgmInterval) return;
+            // BGM secuencial simple de notas alegres en bucle
+            let notes = [261.63, 329.63, 392.00, 329.63, 293.66, 349.23, 440.00, 349.23];
+            let step = 0;
+
+            bgmInterval = setInterval(() => {
+                if (gameState !== 'playing') return;
+                let osc = audioCtx.createOscillator();
+                let gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(notes[step % notes.length], audioCtx.currentTime);
+                
+                gain.gain.setValueAtTime(0.03, audioCtx.currentTime); // Volumen muy suave
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.4);
+                step++;
+            }, 400);
+        }
+
+        function stopBGM() {
+            if (bgmInterval) {
+                clearInterval(bgmInterval);
+                bgmInterval = null;
+            }
+        }
+
+        // --- INSTANCIACIÓN DE ELEMENTOS DEL MAPA Y JUGADORES ---
+        let players = [];
+        let obstacles = [];
+        let coins = [];
+
+        function initMap() {
+            players = [
+                new Player(100, canvas.height / 2, '#e74c3c', { up: 'w', down: 's', left: 'a', right: 'd' }, 'p1'),
+                new Player(canvas.width - 100, canvas.height / 2, '#3498db', { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' }, 'p2')
+            ];
+
+            // Obstáculos simétricos y ordenados por el mapa
+            obstacles = [
+                new Obstacle(200, 120, 60, 60, 'bush'),
+                new Obstacle(200, 380, 60, 60, 'rock'),
+                new Obstacle(canvas.width - 260, 120, 60, 60, 'rock'),
+                new Obstacle(canvas.width - 260, 380, 60, 60, 'bush'),
+                new Obstacle(canvas.width / 2 - 40, canvas.height / 2 - 40, 80, 80, 'bush')
+            ];
+
+            // Inicializar 3 monedas simultáneas en pantalla
+            coins = [new Coin(obstacles), new Coin(obstacles), new Coin(obstacles)];
+        }
+
+        // --- BUCLE PRINCIPAL DE RENDERIZADO Y LÓGICA ---
+        function gameLoop(timestamp) {
+            if (gameState !== 'playing') return;
+
+            // Limpieza y fondo del canvas
+            ctx.fillStyle = '#27ae60';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Dibujar cuadrícula ligera de césped (Efecto Textura Visual Cartoon)
+            ctx.fillStyle = '#2ecc71';
+            for (let i = 0; i < canvas.width; i += 40) {
+                for (let j = 0; j < canvas.height; j += 40) {
+                    if ((i + j) % 80 === 0) ctx.fillRect(i, j, 40, 40);
+                }
+            }
+
+            // Dibujar Obstáculos
+            obstacles.forEach(obs => obs.draw());
+
+            // Dibujar y verificar Monedas
+            coins.forEach(coin => {
+                coin.draw();
+                
+                // Detección de colisión Jugador - Moneda
+                players.forEach(player => {
+                    let dx = player.x - coin.x;
+                    let dy = player.y - coin.y;
+                    let dist = Math.sqrt(dx * dx + dy * dy);
+
+                    if (dist < player.radius + coin.radius) {
+                        player.score++;
+                        document.getElementById(`${player.id}-score`).innerText = player.score;
+                        playCoinSound();
+                        coin.reposition(obstacles); // Reubicar la moneda recogida
+                    }
+                });
+            });
+
+            // Actualizar y dibujar Jugadores
+            players.forEach(player => {
+                player.update(obstacles);
+                player.draw();
+            });
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- GESTIÓN DE TIEMPO Y PARTIDA ---
+        function startTimer() {
+            gameInterval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('time-left').innerText = timeLeft;
+
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function startGame() {
+            initAudio();
+            gameState = 'playing';
+            timeLeft = 60;
+            document.getElementById('time-left').innerText = timeLeft;
+            document.getElementById('p1-score').innerText = '0';
+            document.getElementById('p2-score').innerText = '0';
+
+            document.getElementById('main-menu').classList.add('hidden');
+            document.getElementById('gameover-screen').classList.add('hidden');
+
+            initMap();
+            startTimer();
+            startBGM();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            gameState = 'gameover';
+            clearInterval(gameInterval);
+            stopBGM();
+            playGameOverSound();
+
+            let p1 = players[0];
+            let p2 = players[1];
+
+            document.getElementById('p1-final').innerText = p1.score;
+            document.getElementById('p2-final').innerText = p2.score;
+
+            let winText = document.getElementById('winner-text');
+            if (p1.score > p2.score) {
+                winText.innerText = "¡Ganador: Jugador 1!";
+                winText.style.color = "#e74c3c";
+            } else if (p2.score > p1.score) {
+                winText.innerText = "¡Ganador: Jugador 2!";
+                winText.style.color = "#3498db";
+            } else {
+                winText.innerText = "¡Empate absoluto!";
+                winText.style.color = "#f1c40f";
+            }
+
+            document.getElementById('gameover-screen').classList.remove('hidden');
+        }
+
+        // --- MANEJO DE ENTRADAS (TECLADO Y MÓVIL) ---
+        window.addEventListener('keydown', e => {
+            keys[e.key.toLowerCase()] = true;
+            // Prevenir scroll en móviles/navegadores al presionar flechas o espacio
+            if(["space","arrowup","arrowdown","arrowleft","arrowright"].indexOf(e.code) > -1) {
+                e.preventDefault();
+            }
+        });
+        window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+        // Soporte Dinámico para Pantallas Táctiles
+        function detectTouch() {
+            const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+            if (isTouch) {
+                document.getElementById('controls-p1').style.display = 'grid';
+                document.getElementById('controls-p2').style.display = 'grid';
+            }
+        }
+
+        // Vincular eventos táctiles a los D-Pads móviles
+        document.querySelectorAll('.dpad-btn').forEach(btn => {
+            const setupTouchInput = (e) => {
+                e.preventDefault();
+                initAudio(); // Desbloqueo inicial del audio en móviles
+                let p = btn.getAttribute('data-player');
+                let dir = btn.getAttribute('data-dir');
+                let targetPlayer = (p === 'p1') ? players[0] : players[1];
+                if (targetPlayer) targetPlayer.touchInputs[dir] = (e.type === 'touchstart');
+            };
+
+            btn.addEventListener('touchstart', setupTouchInput);
+            btn.addEventListener('touchend', setupTouchInput);
+        });
+
+        // --- CONTROLADORES DE LOS BOTONES DE INTERFAZ ---
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+
+        // Inicialización al cargar la ventana
+        window.onload = () => {
+            detectTouch();
+            // Render inicial del menú en background (estético)
+            initMap();
+            ctx.fillStyle = '#27ae60';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            obstacles.forEach(obs => obs.draw());
+        };
+    </script>
+</body>
+</html>
